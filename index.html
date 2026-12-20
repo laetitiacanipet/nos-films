@@ -159,6 +159,15 @@ legend{font-size:.88rem;color:var(--muted);font-weight:500;margin-bottom:8px;pad
 .loading{text-align:center;padding:60px 0;color:var(--muted)}
 footer{max-width:1100px;margin:30px auto 0;padding:0 16px;color:var(--muted);font-size:.82rem;text-align:center}
 
+/* ---------- Suggestions de films (TMDB) ---------- */
+.suggest{display:grid;gap:8px;margin-top:-6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.sug{display:flex;gap:10px;align-items:center;text-align:left;padding:6px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);width:100%}
+.sug img,.sug .nop{width:36px;height:54px;border-radius:5px;object-fit:cover;flex:none;background:var(--surface)}
+.sug b{font-family:var(--serif);display:block;line-height:1.25}
+.sug span{color:var(--muted);font-size:.82rem}
+.credit{display:block;margin-top:6px;font-size:.76rem}
+.credit a{color:var(--muted)}
+
 /* ---------- Connexion ---------- */
 .gate .tabs,.gate #me,.gate #sync{display:none}
 .login{display:grid;place-items:center;padding:30px 0}
@@ -227,7 +236,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:500;margin-top:4p
 </header>
 
 <main class="wrap" id="view"></main>
-<footer>Fait avec ♥ pour Laetitia &amp; Benoît</footer>
+<footer>Fait avec ♥ pour Laetitia &amp; Benoît<span class="credit" id="tmdb-credit" hidden>Recherche de films et affiches : <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Ce site utilise l’API TMDB mais n’est ni approuvé ni certifié par TMDB.</span></footer>
 <button class="btn primary fab" id="fab" type="button" hidden></button>
 <div id="modal-root"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -252,6 +261,10 @@ const PRESET_GENRES=['Policier','Thriller','Romance','Comédie','Comédie romant
    vient du mot de passe de connexion et des règles de la base (voir schema.sql). */
 const SUPABASE_URL='https://uyptpcjmphazlgatjpkg.supabase.co';
 const SUPABASE_KEY='sb_publishable_ms_kUTIbHmsL-t5rd_Z0xQ_Gk3o1l5C';
+
+/* Recherche de films (facultatif) : colle ici ta clé gratuite TMDB (themoviedb.org → Paramètres → API).
+   Laisse vide pour remplir les films à la main. */
+const TMDB_KEY='adc6a13aab243179dd62b64eb5fbd860';
 
 /* =====================================================================
    Utilitaires
@@ -675,7 +688,9 @@ function mountGenres(root,initial){
   $('.gadd',root).addEventListener('click',add);
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}});
   paint();
-  return()=>[...sel];
+  const get=()=>[...sel];
+  get.set=list=>{sel.clear();list.forEach(g=>sel.add(g));paint()};
+  return get;
 }
 function genresHtml(){return`<fieldset><legend>Genres</legend><div class="chips wrap gchips"></div>
   <div class="addgenre"><input class="gnew" placeholder="Autre genre…" maxlength="30" aria-label="Autre genre"><button type="button" class="btn gadd">Ajouter</button></div></fieldset>`}
@@ -693,6 +708,58 @@ function mountStars(el,initial){
   return()=>v||null;
 }
 
+/* ----- Recherche de films (TMDB) ----- */
+const TMDB_GENRES={28:'Action',12:'Aventure',16:'Animation',35:'Comédie',80:'Policier',99:'Documentaire',18:'Drame',10751:'Familial',14:'Fantastique',36:'Historique',27:'Horreur',10402:'Musical',9648:'Mystère',10749:'Romance',878:'Science-fiction',53:'Thriller',10752:'Guerre',37:'Western'};
+function tmdbGenres(ids){
+  const g=ids.map(i=>TMDB_GENRES[i]).filter(Boolean);
+  if(ids.includes(35)&&ids.includes(10749))g.push('Comédie romantique');
+  return[...new Set(g)];
+}
+async function tmdbSearch(q,signal){
+  const u=new URL('https://api.themoviedb.org/3/search/movie');
+  u.searchParams.set('query',q);u.searchParams.set('language','fr-FR');u.searchParams.set('include_adult','false');
+  const h={Accept:'application/json'};
+  if(TMDB_KEY.startsWith('eyJ'))h.Authorization='Bearer '+TMDB_KEY;else u.searchParams.set('api_key',TMDB_KEY);
+  const r=await fetch(u,{headers:h,signal});
+  if(!r.ok)throw Object.assign(new Error('TMDB '+r.status),{status:r.status});
+  const j=await r.json();
+  return(j.results||[]).slice(0,6).map(x=>({
+    title:x.title||x.original_title||'',orig:x.original_title||'',
+    year:x.release_date?parseInt(x.release_date.slice(0,4),10)||null:null,
+    poster:x.poster_path?'https://image.tmdb.org/t/p/w342'+x.poster_path:'',
+    genres:tmdbGenres(x.genre_ids||[])
+  }));
+}
+/* Branche la recherche sur le champ « Titre » d'un formulaire. onPick(film) remplit le formulaire. */
+function mountSearch(form,onPick){
+  const box=$('.suggest',form),inp=form.elements.title;
+  if(!TMDB_KEY){box.remove();return{run(){}}}
+  let timer,count=0,ctl,results=[];
+  const hide=()=>{box.hidden=true;box.innerHTML='';count++;if(ctl)ctl.abort()};
+  const run=async q=>{
+    q=(q||'').trim();
+    if(q.length<2){hide();return}
+    const my=++count;if(ctl)ctl.abort();ctl=new AbortController();
+    box.hidden=false;box.innerHTML='<p class="muted small">Recherche…</p>';
+    try{
+      results=await tmdbSearch(q,ctl.signal);
+      if(my!==count)return;
+      if(!results.length){box.innerHTML='<p class="muted small">Aucun film trouvé : tu peux remplir à la main.</p>';return}
+      box.innerHTML='<p class="muted small">Touche un film pour remplir la fiche :</p>'+results.map((r,i)=>`<button type="button" class="sug" data-i="${i}">${r.poster?`<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<div class="nop"></div>'}<div><b>${esc(r.title)}</b><span>${[r.year,r.orig&&r.orig!==r.title?esc(r.orig):''].filter(Boolean).join(' · ')}</span></div></button>`).join('')+'<button type="button" class="link" data-hide>Masquer les suggestions</button>';
+    }catch(e){
+      if(e.name==='AbortError'||my!==count)return;
+      box.innerHTML=`<p class="muted small">Recherche indisponible (${e.status===401?'clé TMDB refusée':'pas de connexion'}). Tu peux remplir à la main.</p>`;
+    }
+  };
+  inp.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>run(inp.value),350)});
+  box.addEventListener('click',e=>{
+    const b=e.target.closest('.sug');
+    if(b){onPick(results[+b.dataset.i]);hide();return}
+    if(e.target.closest('[data-hide]'))hide();
+  });
+  return{run};
+}
+
 /* ----- Ajouter / modifier un film ----- */
 function openFilmForm({film=null,prefill=null,recoId=null}={}){
   requireMe(()=>{
@@ -700,6 +767,7 @@ function openFilmForm({film=null,prefill=null,recoId=null}={}){
     const m=openModal(`${head(film?'Modifier le film':'Ajouter un film')}
     <form class="form" autocomplete="off">
       <label>Titre<input name="title" required maxlength="120"></label>
+      <div class="suggest" hidden></div>
       <div class="row2"><label>Année<input name="year" type="number" inputmode="numeric" min="1888" max="2100"></label>
         <label>Vu le<input name="date" type="date"></label></div>
       ${genresHtml()}
@@ -718,6 +786,13 @@ function openFilmForm({film=null,prefill=null,recoId=null}={}){
     el.review.value=film?(film.reviews[me]||''):'';
     el.pick.checked=film?state.picks[me].includes(film.id):false;
     const getGenres=mountGenres(form,src.genres);
+    const search=mountSearch(form,r=>{
+      el.title.value=r.title;
+      if(r.year)el.year.value=r.year;
+      if(r.poster)el.poster.value=r.poster;
+      if(r.genres.length)getGenres.set(r.genres);
+    });
+    if(!film&&prefill&&prefill.title)search.run(prefill.title);
     const getRating=mountStars($('.stars.input',form),film?ratingOf(film,me):0);
     if(!film)setTimeout(()=>el.title.focus(),50);
     form.addEventListener('submit',ev=>{
@@ -754,6 +829,7 @@ function openRecoForm(){
     const m=openModal(`${head('Conseiller un film à '+PEOPLE[to].name)}
     <form class="form" autocomplete="off">
       <label>Titre<input name="title" required maxlength="120"></label>
+      <div class="suggest" hidden></div>
       <label>Année (facultatif)<input name="year" type="number" inputmode="numeric" min="1888" max="2100"></label>
       ${genresHtml()}
       <label>Pourquoi tu le conseilles ?<textarea name="why" rows="3" maxlength="500" placeholder="Sans spoiler, évidemment 😉"></textarea></label>
@@ -761,6 +837,11 @@ function openRecoForm(){
     </form>`,{type:'form'});
     const form=$('form',m),el=form.elements;
     const getGenres=mountGenres(form,[]);
+    mountSearch(form,r=>{
+      el.title.value=r.title;
+      if(r.year)el.year.value=r.year;
+      if(r.genres.length)getGenres.set(r.genres);
+    });
     setTimeout(()=>el.title.focus(),50);
     form.addEventListener('submit',ev=>{
       ev.preventDefault();
@@ -869,6 +950,7 @@ setInterval(()=>{if(!document.hidden&&mode==='cloud')refresh(false)},60000);
     const saved=ls.get('cine.me');
     me=KEYS.includes(saved)?saved:null;
   }
+  $('#tmdb-credit').hidden=!TMDB_KEY;
   setSync(mode==='local'?'local':'idle');
   await load();
   if(mode==='local'&&!me)openProfile();
