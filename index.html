@@ -55,6 +55,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.2;letter-spacing
   .tab{flex:1;flex-direction:column;gap:2px;padding:6px 2px;border-bottom:0;font-size:.72rem;justify-content:center}
   .tab .ic{font-size:1.25rem;line-height:1}
   .tab .long{display:none} .tab .short{display:inline}
+  .tab{font-size:.68rem}
   .tab.on{color:var(--accent)}
   .tab .badge{position:absolute;top:0;left:56%;min-width:18px;height:18px;font-size:.66rem}
 }
@@ -183,6 +184,26 @@ footer{max-width:1100px;margin:30px auto 0;padding:0 16px;color:var(--muted);fon
 .check-btn{flex:none;width:38px;height:38px;border-radius:50%;border:2px solid #6b5a4d;display:grid;place-items:center;color:#10241a;font-size:1.1rem;font-weight:700;background:transparent}
 .wish.done .check-btn{background:var(--ok);border-color:var(--ok)}
 
+/* ---------- Dates ---------- */
+.date-strip{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 14px;margin-bottom:14px;font-size:.92rem}
+.date-strip b{font-weight:700}
+.date-strip .go{margin-left:auto;color:var(--muted)}
+.date-hero{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:22px 20px;text-align:center;margin-bottom:6px;background-image:linear-gradient(160deg,color-mix(in srgb,var(--c1) 22%,var(--surface)),color-mix(in srgb,var(--c2) 22%,var(--surface)))}
+.date-hero .when{color:var(--muted);font-size:.88rem;letter-spacing:.06em;text-transform:uppercase}
+.date-hero h2{font-size:1.7rem;margin:6px 0 4px}
+.date-hero p{color:#d9cdbf}
+.who-dots{display:inline-flex;gap:4px;vertical-align:middle}
+.who-dots i{width:12px;height:12px;border-radius:50%;display:inline-block;background:var(--d)}
+.week-row{display:flex;align-items:center;gap:12px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.week-row.now{border-color:var(--accent)}
+.week-row .wk{flex:1;min-width:0}
+.week-row .wk small{display:block;color:var(--muted)}
+.week-row .org{display:flex;align-items:center;gap:8px;font-weight:700}
+.week-list{display:grid;gap:8px}
+@media(min-width:760px){.week-list{grid-template-columns:1fr 1fr}}
+.week-row .wk b{display:block}
+.pill-now{display:inline-block;margin-bottom:4px;white-space:nowrap;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 8px}
+
 /* ---------- Connexion ---------- */
 .gate .tabs,.gate #me,.gate #sync{display:none}
 .login{display:grid;place-items:center;padding:30px 0}
@@ -263,6 +284,9 @@ details summary{cursor:pointer;color:var(--accent);font-weight:500;margin-top:4p
 /* =====================================================================
    Réglages simples
    ===================================================================== */
+/* Roulement des « dates » : qui organise chaque semaine (du lundi au dimanche).
+   Les semaines tournent dans l'ordre de la liste, puis ça recommence. */
+const DATE_CYCLE={start:'2027-01-04',order:['laetitia','benoit','both']};
 const PEOPLE={
   laetitia:{name:'Laetitia',letter:'L'},
   benoit:{name:'Benoît',letter:'B'}
@@ -521,7 +545,7 @@ function paintSync(){
 /* =====================================================================
    Affichage : pages
    ===================================================================== */
-const ROUTES=['films','laetitia','benoit','conseils','envies'];
+const ROUTES=['films','laetitia','benoit','conseils','envies','dates'];
 const route=()=>{const m=location.hash.match(/^#\/(\w+)/);return m&&ROUTES.includes(m[1])?m[1]:'films'};
 
 function render(){
@@ -532,7 +556,7 @@ function render(){
   document.body.classList.toggle('gate',gated);
   if(loading)html='<p class="loading">Chargement…</p>';
   else if(gated)html=loginView();
-  else html=bannerHtml()+(r==='films'?filmsView():r==='conseils'?conseilsView():r==='envies'?enviesView():selView(r));
+  else html=bannerHtml()+(r==='films'?filmsView():r==='conseils'?conseilsView():r==='envies'?enviesView():r==='dates'?datesView():selView(r));
   v.innerHTML=html;
   if(!loading&&!gated&&r==='films')updateGrid();
   renderFab();
@@ -540,7 +564,7 @@ function render(){
 function renderHeader(){
   const r=route();
   const nb=me?state.recos.filter(x=>x.to===me&&x.status!=='seen').length:0;
-  const tabs=[['films','🎬','Films vus','Films'],['laetitia','💗','Sélection Laetitia','Laetitia'],['benoit','💙','Sélection Benoît','Benoît'],['conseils','💌','Conseils','Conseils'],['envies','✨','Envies à deux','Envies']];
+  const tabs=[['films','🎬','Films vus','Films'],['laetitia','💗','Sélection Laetitia','Laetitia'],['benoit','💙','Sélection Benoît','Benoît'],['conseils','💌','Conseils','Conseils'],['envies','✨','Envies à deux','Envies'],['dates','💞','Dates','Dates']];
   $('#tabs').innerHTML=tabs.map(([id,ic,l,s])=>`<a class="tab ${r===id?'on':''}" href="#/${id}"><span class="ic">${ic}</span><span class="long">${l}</span><span class="short">${s}</span>${id==='conseils'&&nb?`<i class="badge">${nb}</i>`:''}</a>`).join('');
   $('#me').innerHTML=me?`<span class="dot" style="background:var(--${me})"></span>${PEOPLE[me].name}`:'Qui es-tu ?';
   paintSync();
@@ -572,7 +596,7 @@ function renderFab(){
 /* ----- Films vus ----- */
 function filmsView(){
   const genres=usedGenres();
-  return`<div class="toolbar">
+  return dateStrip()+`<div class="toolbar">
     <input id="q" type="search" placeholder="Rechercher un film…" value="${esc(ui.q)}" aria-label="Rechercher">
     <select id="sort" aria-label="Trier">
       <option value="recent"${ui.sort==='recent'?' selected':''}>Plus récents</option>
@@ -667,6 +691,49 @@ function recoCard(r){
       :(me===r.to?`<button class="btn primary sm" data-act="reco-seen" data-id="${esc(r.id)}">Je l’ai vu →</button>`:`<span class="pending">À voir</span>`)}
       ${me===r.from?`<button class="link danger" data-act="reco-del" data-id="${esc(r.id)}">Retirer</button>`:''}
     </div></article>`;
+}
+
+/* ----- Dates : qui organise cette semaine ? ----- */
+const parseDay=d=>{const[y,m,j]=d.split('-').map(Number);return new Date(y,m-1,j,12)};
+function mondayOf(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);x.setDate(x.getDate()-((x.getDay()+6)%7));return x}
+const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+function organizerOf(monday){
+  const wk=Math.round((monday-parseDay(DATE_CYCLE.start))/(7*864e5)),n=DATE_CYCLE.order.length;
+  return DATE_CYCLE.order[((wk%n)+n)%n];
+}
+const dm=d=>`${d.getDate()===1?'1er':d.getDate()} ${d.toLocaleDateString('fr-FR',{month:'long'})}`;
+const weekLabel=m=>{const e=addDays(m,6);return m.getMonth()===e.getMonth()?`Du ${m.getDate()===1?'1er':m.getDate()} au ${dm(e)}`:`Du ${dm(m)} au ${dm(e)}`};
+const dots=o=>`<span class="who-dots">${(o==='both'?KEYS:[o]).map(k=>`<i style="--d:var(--${k})"></i>`).join('')}</span>`;
+const orgName=o=>o==='both'?'Nous deux':PEOPLE[o].name;
+function dateStatus(){
+  const start=parseDay(DATE_CYCLE.start),monday=mondayOf(new Date());
+  if(monday<start)return{started:false,monday:start,org:organizerOf(start)};
+  return{started:true,monday,org:organizerOf(monday)};
+}
+function dateMessage(o){
+  if(o==='both')return'On organise ensemble cette semaine 💞';
+  if(me&&o===me)return'C’est à toi d’organiser ! 🎉';
+  if(me&&o!==me)return`C’est à ${PEOPLE[o].name} d’organiser : prépare-toi à être surpris·e.`;
+  return`C’est à ${PEOPLE[o].name} d’organiser.`;
+}
+function dateStrip(){
+  const st=dateStatus();if(!st.started)return'';
+  return`<a class="date-strip" href="#/dates" style="text-decoration:none;color:inherit">💞 <span>Date de la semaine : <b>${esc(orgName(st.org))}</b>${st.org==='both'?'':' organise'}</span><span class="go">›</span></a>`;
+}
+function datesView(){
+  const st=dateStatus(),first=st.monday;
+  const rows=[];for(let i=0;i<8;i++){const m=addDays(first,i*7);rows.push({m,org:organizerOf(m),now:st.started&&i===0})}
+  const[c1,c2]=st.org==='both'?['var(--laetitia)','var(--benoit)']:[`var(--${st.org})`,`var(--${st.org})`];
+  const cyc=DATE_CYCLE.order.map(orgName).join(' → ');
+  return`<div class="sec-head"><div><h1>Dates</h1><p class="sub">Qui organise le date de la semaine.</p></div></div>
+  <div class="date-hero" style="--c1:${c1};--c2:${c2}">
+    <div class="when">${st.started?'Cette semaine':'Le roulement démarre'} · ${weekLabel(st.monday)}</div>
+    <h2>${dots(st.org)} ${esc(orgName(st.org))}${st.org==='both'?'':' organise'}</h2>
+    <p>${st.started?esc(dateMessage(st.org)):`Premier tour : ${esc(orgName(st.org))}${st.org==='both'?'':' organise'}.`}</p>
+  </div>
+  <h2 class="list-title">${st.started?'Les prochaines semaines':'Le planning'}</h2>
+  <div class="week-list">${rows.map(r=>`<div class="week-row ${r.now?'now':''}"><div class="wk">${r.now?'<span class="pill-now">Cette semaine</span>':''}<b>${weekLabel(r.m)}</b><small>${r.m.getFullYear()}</small></div><div class="org">${dots(r.org)} ${esc(orgName(r.org))}</div></div>`).join('')}</div>
+  <p class="muted small" style="margin-top:16px">Le roulement : ${esc(cyc)}, puis ça recommence. Premier tour le ${dm(parseDay(DATE_CYCLE.start))} ${parseDay(DATE_CYCLE.start).getFullYear()}.</p>`;
 }
 
 /* ----- Envies à deux ----- */
